@@ -1,0 +1,79 @@
+/// All user-facing strings in one place so Tamil (ta) can be added easily later.
+class AppStrings {
+  AppStrings._();
+
+  static const String appName = 'KT Pay';
+  static const String rupeeSymbol = '₹';
+
+  // Config error
+  static const String configErrorTitle = 'App configuration error';
+  static const String configErrorBody =
+      'This build is missing required shop settings. Please install the official release APK.';
+
+  // Stage 1: Amount entry
+  static const String enterAmountLabel = 'Enter amount';
+  static const String showQrButton = 'Show QR';
+  static const String amountRangeHint = '₹1 to ₹1,00,000';
+  static const String wholeRupeesOnly = 'Whole rupees only';
+
+  // Stage 2: Creating
+  static const String creatingQr = 'Preparing QR…';
+
+  // Stage 3: QR / Waiting
+  static const String waitingForPayment = 'Waiting for payment';
+  static const String scanToPay = 'Scan with any UPI app';
+  static const String cancelButton = 'Cancel';
+  static const String cancelingButton = 'Cancelling…';
+  static const String refPrefix = 'Ref';
+
+  // Stage 4: Success
+  static const String paymentReceived = 'Payment received';
+  static const String tapToContinue = 'Tap for new payment';
+
+  // Stage 5: Not confirmed
+  static const String notConfirmedMessage =
+      'Payment not confirmed yet. Check the bank app before giving the goods.';
+  static const String checkAgainButton = 'Check again';
+  static const String newPaymentButton = 'New payment';
+  static const String checkingStatus = 'Checking…';
+
+  // Stage 6: Error / Offline
+  static const String offlineTitle = 'No internet connection';
+  static const String offlineMessage =
+      'Check your mobile data or Wi-Fi and try again.';
+  static const String serverErrorTitle = 'Could not reach server';
+  static const String serverErrorDefault =
+      'Something went wrong while contacting the server. Please try again.';
+  static const String retryButton = 'Retry';
+  static const String backButton = 'Back';
+
+  // Late confirmation banner
+  static String latePaymentConfirmed(String amount) =>
+      'Confirmed: $amount received';
+
+  // Recent payments section
+  static const String recentPaymentsTitle = 'Recent payments';
+  static const String todayLabel = 'Today';
+  static const String yesterdayLabel = 'Yesterday';
+  static const String todayConfirmedPrefix = 'Today:';
+  static String todaySummary(String total, int count) =>
+      count == 1 ? '$total · 1 payment' : '$total · $count payments';
+
+  static const String customerFallback = 'Customer';
+  static const String statusPaid = 'Paid';
+  static const String statusWaiting = 'Waiting';
+  static const String statusUnconfirmed = 'Not confirmed';
+  static const String statusCancelled = 'Cancelled';
+
+  static const String emptyHistoryTitle = 'No payments yet';
+  static const String emptyHistoryBody =
+      'Enter an amount above to show a UPI QR code.';
+
+  // Payment details sheet
+  static const String detailsAmount = 'Amount';
+  static const String detailsTime = 'Time';
+  static const String detailsPayer = 'Payer';
+  static const String detailsUpiRef = 'UPI Ref No.';
+  static const String detailsStatus = 'Status';
+  static const String closeButton = 'Close';
+}
