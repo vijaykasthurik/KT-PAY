@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config.dart';
-import 'screens/splash_screen.dart';
+import 'screens/intro_screen.dart';
 import 'strings.dart';
 import 'theme/kt_theme.dart';
 
@@ -31,7 +31,7 @@ class KtPayApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: buildKtTheme(),
       home: AppConfig.isValid
-          ? const SplashScreen()
+          ? const IntroScreen()
           : const _ConfigErrorScreen(),
     );
   }
