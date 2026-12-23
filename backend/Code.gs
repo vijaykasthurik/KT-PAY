@@ -340,7 +340,11 @@ function handleCheckOrder_(body) {
 
     if (!lastScanMs || nowMs - lastScanMs >= SCAN_THROTTLE_MS) {
       cache.put(CACHE_LAST_SCAN_KEY, String(nowMs), 60);
-      scanBankEmails_(ss, ordersSheet, orders, nowMs);
+      try {
+        scanBankEmails_(ss, ordersSheet, orders, nowMs);
+      } catch (scanErr) {
+        appendLog_(ss, 'ERROR', 'scan_error', orderId, String(scanErr && scanErr.message || scanErr));
+      }
       // Re-fetch target after scan updates.
       orders = readAllOrders_(ordersSheet);
       target = findOrderById_(orders, orderId);
@@ -477,23 +481,21 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
         continue;
       }
 
-      // 3. Subject check (optional soft guard: log if unexpected, still verify body strictly)
+      // 3. Log unexpected subject (do NOT silently skip — let strict parser decide)
       var subject = getHeaderValue(headers, 'Subject');
       if (
         BANK_SUBJECT &&
         subject &&
         subject.toLowerCase().indexOf(BANK_SUBJECT.toLowerCase()) === -1
       ) {
-        // Still allow parser to decide, or skip non-transaction alerts without logging body.
-        continue;
+        appendLog_(ss, 'INFO', 'subject_variant', msgId, subject.slice(0, 80));
       }
 
-      // 4. Decode and parse body
-      var rawBody = extractMessageBody(fullMsg.payload, decodeBase64Url_);
-      var parsed = parseBankEmail(rawBody);
+      // 4. Decode and parse body (try text/plain first, fall back to text/html if plain is a stub)
+      var bodyParts = extractMessageBodyParts(fullMsg.payload, decodeBase64Url_);
+      var parsed = parseBankEmail(bodyParts.plain) || parseBankEmail(bodyParts.html);
       if (!parsed) {
         appendLog_(ss, 'INFO', 'format not recognised', msgId, '');
-        markProcessed_(processedSheet, processedSet, 'MSG:' + msgId, msgId, '', '', 0, nowMs);
         continue;
       }
 
@@ -560,7 +562,12 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
 }
 
 function decodeBase64Url_(data) {
-  var bytes = Utilities.base64DecodeWebSafe(data);
+  if (!data) return '';
+  var cleaned = String(data).replace(/\s+/g, '');
+  while (cleaned.length % 4 !== 0) {
+    cleaned += '=';
+  }
+  var bytes = Utilities.base64DecodeWebSafe(cleaned);
   return Utilities.newBlob(bytes).getDataAsString('UTF-8');
 }
 
@@ -601,12 +608,19 @@ function readProcessedSet_(processedSheet) {
   var set = {};
   var lastRow = processedSheet.getLastRow();
   if (lastRow <= 1) return set;
-  var values = processedSheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  // Read refKey, messageId, bankRef, orderId — only lock MSG: permanently when
+  // it actually confirmed an order or was explicitly rejected for sender mismatch.
+  var values = processedSheet.getRange(2, 1, lastRow - 1, 4).getValues();
   for (var i = 0; i < values.length; i++) {
     var refKey = String(values[i][0] || '').trim();
     var msgId = String(values[i][1] || '').trim();
-    if (refKey) set[refKey] = true;
-    if (msgId) set['MSG:' + msgId] = true;
+    var orderId = String(values[i][3] || '').trim();
+    if (refKey && refKey.indexOf('REF:') === 0) {
+      set[refKey] = true;
+    }
+    if (msgId && orderId) {
+      set['MSG:' + msgId] = true;
+    }
   }
   return set;
 }

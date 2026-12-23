@@ -234,6 +234,39 @@ test('constantTimeEqual works accurately', () => {
   assert.equal(core.constantTimeEqual('abc', 'abcd'), false);
 });
 
+test('parseBankEmail accepts valid credit even if footer warns about OTP or offer', () => {
+  const emailWithFooter =
+    SAMPLE_CREDIT_EMAIL +
+    '\nSecurity tip: Never share your OTP or PIN with anyone. Check our loan offer terms.';
+  const res = core.parseBankEmail(emailWithFooter);
+  assert.ok(res);
+  assert.equal(res.amountPaise, 60000);
+  assert.equal(res.bankRef, '123456789012');
+});
+
+test('extractMessageBodyParts separates plain and html so HTML fallback works', () => {
+  const payload = {
+    mimeType: 'multipart/alternative',
+    parts: [
+      { mimeType: 'text/plain', body: { data: 'View HTML version' } },
+      { mimeType: 'text/html', body: { data: '<div>' + SAMPLE_CREDIT_EMAIL + '</div>' } },
+    ],
+  };
+  const parts = core.extractMessageBodyParts(payload, (x) => x);
+  assert.equal(core.parseBankEmail(parts.plain), null);
+  assert.ok(core.parseBankEmail(parts.html));
+});
+
+test('verifyDkimHeaders accepts quoted header.d domain', () => {
+  const headers = [
+    {
+      name: 'Authentication-Results',
+      value: 'mx.google.com; dkim=pass header.d="canarabank.com"; spf=pass',
+    },
+  ];
+  assert.equal(core.verifyDkimHeaders(headers, ['canarabank.com']).ok, true);
+});
+
 if (!process.exitCode) {
   console.log(`\nAll ${passed} backend tests passed.`);
 }

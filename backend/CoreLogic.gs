@@ -169,10 +169,10 @@ function verifyDkimHeaders(headers, allowedDomains) {
       sawDkimPass = true;
 
       var candidates = [];
-      var dMatch = clause.match(/\bheader\.d\s*=\s*([A-Za-z0-9.-]+)/i);
+      var dMatch = clause.match(/\bheader\.d\s*=\s*["']?([A-Za-z0-9.-]+)/i);
       if (dMatch) candidates.push(dMatch[1].toLowerCase());
 
-      var iMatch = clause.match(/\bheader\.i\s*=\s*[^@\s;]*@([A-Za-z0-9.-]+)/i);
+      var iMatch = clause.match(/\bheader\.i\s*=\s*["']?[^@\s;"']*@([A-Za-z0-9.-]+)/i);
       if (iMatch) candidates.push(iMatch[1].toLowerCase());
 
       for (var c = 0; c < candidates.length; c++) {
@@ -230,18 +230,27 @@ function parseBankEmail(text) {
   var normalized = normalizeEmailBody(text);
   if (!normalized) return null;
 
-  // Reject explicit non-credit alerts (debits, refunds, OTPs, promos)
-  // even if they mention the word "credited" elsewhere in the sentence.
-  var nonCreditPattern = /\b(DEBITED|REFUND|REVERSAL|OTP|ONE TIME PASSWORD|OFFER|CASHBACK|PROMO|LOAN OFFER)\b/i;
-  if (nonCreditPattern.test(normalized)) {
-    return null;
-  }
-
+  // Match the exact Canara Bank credit alert sentence first so unrelated
+  // boilerplate footers (e.g. "Never share OTP") cannot reject a real credit.
   var canaraCreditPattern =
     /An amount of INR\s+([\d,]+\.\d{2})\s+has been CREDITED on\s+(\d{2}\/\d{2}\/\d{2,4})\s+to your account\s+\S+\s+from\s+(.+?)\s+with UPI Ref No\.?\s*:?\s*(\d{12})(?!\d)/i;
 
   var match = normalized.match(canaraCreditPattern);
   if (!match) {
+    return null;
+  }
+
+  // Reject explicit non-credit wording inside the matched credit clause itself
+  // (debits, refunds, reversals, OTPs, promos).
+  var matchedClause = match[0];
+  var nonCreditPattern = /\b(DEBITED|REFUND|REVERSAL|OTP|ONE TIME PASSWORD|CASHBACK|PROMO|LOAN OFFER)\b/i;
+  if (nonCreditPattern.test(matchedClause)) {
+    return null;
+  }
+
+  // Also reject emails whose primary statement is a debit alert that happens to
+  // mention "credited" later in the sentence.
+  if (/has been DEBITED\b/i.test(normalized)) {
     return null;
   }
 
@@ -267,11 +276,14 @@ function parseBankEmail(text) {
 }
 
 /**
- * Extract readable email body from a Gmail API message payload.
- * Prefers text/plain, falls back to text/html.
+ * Extract readable email body candidates from a Gmail API message payload.
+ * Returns { plain: string, html: string } so caller can parse plain first
+ * and fall back to HTML if plain is empty or a stub.
  */
-function extractMessageBody(payload, decodeBase64Url) {
-  if (!payload || typeof decodeBase64Url !== 'function') return '';
+function extractMessageBodyParts(payload, decodeBase64Url) {
+  if (!payload || typeof decodeBase64Url !== 'function') {
+    return { plain: '', html: '' };
+  }
 
   var plainParts = [];
   var htmlParts = [];
@@ -297,9 +309,20 @@ function extractMessageBody(payload, decodeBase64Url) {
 
   walk(payload);
 
-  if (plainParts.length > 0) return plainParts.join('\n');
-  if (htmlParts.length > 0) return htmlParts.join('\n');
-  return '';
+  return {
+    plain: plainParts.join('\n'),
+    html: htmlParts.join('\n'),
+  };
+}
+
+/**
+ * Extract readable email body from a Gmail API message payload.
+ * Prefers text/plain, falls back to text/html.
+ */
+function extractMessageBody(payload, decodeBase64Url) {
+  var parts = extractMessageBodyParts(payload, decodeBase64Url);
+  if (parts.plain.trim().length > 0) return parts.plain;
+  return parts.html;
 }
 
 /**
@@ -431,6 +454,7 @@ if (typeof module !== 'undefined' && module.exports) {
     verifyDkimHeaders,
     normalizeEmailBody,
     parseBankEmail,
+    extractMessageBodyParts,
     extractMessageBody,
     getHeaderValue,
     buildGmailQuery,
