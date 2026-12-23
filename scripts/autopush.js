@@ -133,15 +133,16 @@ function runCycle(isFinal) {
 
     if (changedFiles.length === 0) {
       // Still push if there are unpushed commits
+      const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
       let ahead = '';
       try {
-        ahead = git(['log', 'origin/main..HEAD', '--oneline']);
+        ahead = git(['log', `origin/${branch}..HEAD`, '--oneline']);
       } catch (_) {
         ahead = '';
       }
       if (ahead) {
-        log('Pushing previously committed changes to main...');
-        git(['push', '-u', 'origin', 'main']);
+        log(`Pushing previously committed changes to ${branch}...`);
+        git(['push', '-u', 'origin', branch]);
         log('Push succeeded.');
       } else {
         log(isFinal ? 'No final changes to push.' : 'No changes detected.');
@@ -208,9 +209,10 @@ function runCycle(isFinal) {
     git(['commit', '-m', msg]);
     log(`Committed: "${msg}" (${stagedFiles.length} file(s))`);
 
+    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
     try {
-      git(['push', '-u', 'origin', 'main']);
-      log('Pushed to origin/main.');
+      git(['push', '-u', 'origin', branch]);
+      log(`Pushed to origin/${branch}.`);
     } catch (pushErr) {
       log(`Push failed (will retry next cycle): ${pushErr.stderr || pushErr.message}`);
     }
