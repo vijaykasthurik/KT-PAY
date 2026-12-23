@@ -6,6 +6,7 @@ import 'package:kt_pay/data/backend_client.dart';
 import 'package:kt_pay/data/payment_database.dart';
 import 'package:kt_pay/models/payment_order.dart';
 import 'package:kt_pay/screens/home_screen.dart';
+import 'package:kt_pay/screens/splash_screen.dart';
 import 'package:kt_pay/state/payment_controller.dart';
 import 'package:kt_pay/strings.dart';
 import 'package:kt_pay/theme/kt_theme.dart';
@@ -285,6 +286,47 @@ void main() {
     expect(find.text(AppStrings.detailsAmount), findsNothing); // amount is hero heading
     expect(find.text(AppStrings.detailsStatus), findsOneWidget);
     expect(find.text(AppStrings.detailsTime), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Splash intro shows Kumar Tractors Pay and opens Home under 1s', (tester) async {
+    var now = DateTime(2026, 12, 23, 12, 0, 0);
+    final (db, backend, effects) = createHarness(clock: () => now);
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          paymentDatabaseProvider.overrideWithValue(db),
+          paymentBackendProvider.overrideWithValue(backend),
+          deviceEffectsProvider.overrideWithValue(effects),
+          clockProvider.overrideWithValue(() => now),
+        ],
+        child: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(360, 780),
+            disableAnimations: true,
+          ),
+          child: MaterialApp(
+            theme: buildKtTheme(),
+            home: const SplashScreen(),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text(AppStrings.shopFullName), findsOneWidget);
+    expect(find.text(AppStrings.appName), findsOneWidget);
+
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.pumpAndSettle();
+    expect(find.text(AppStrings.enterAmountLabel), findsOneWidget);
+    expect(find.text(AppStrings.shopShortName), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

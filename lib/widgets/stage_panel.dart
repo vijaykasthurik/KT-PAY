@@ -592,29 +592,7 @@ class _SuccessStage extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TweenAnimationBuilder<double>(
-              duration: disableAnimations
-                  ? Duration.zero
-                  : const Duration(milliseconds: 260),
-              curve: Curves.easeOutBack,
-              tween: Tween(begin: 0.65, end: 1.0),
-              builder: (context, scale, child) {
-                return Transform.scale(scale: scale, child: child);
-              },
-              child: Container(
-                width: 68,
-                height: 68,
-                decoration: const BoxDecoration(
-                  color: KtColors.confirmed,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.check_rounded,
-                  color: KtColors.background,
-                  size: 40,
-                ),
-              ),
-            ),
+            _AnimatedReceivedBadge(disableAnimations: disableAnimations),
             const SizedBox(height: 16),
             const Text(
               AppStrings.paymentReceived,
@@ -677,6 +655,134 @@ class _SuccessStage extends StatelessWidget {
       ),
     );
   }
+}
+
+class _AnimatedReceivedBadge extends StatefulWidget {
+  const _AnimatedReceivedBadge({required this.disableAnimations});
+
+  final bool disableAnimations;
+
+  @override
+  State<_AnimatedReceivedBadge> createState() => _AnimatedReceivedBadgeState();
+}
+
+class _AnimatedReceivedBadgeState extends State<_AnimatedReceivedBadge>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.disableAnimations) {
+      _controller.value = 1.0;
+    } else {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 96,
+      height: 96,
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, _) {
+          final t = _controller.value;
+          final discScale = widget.disableAnimations
+              ? 1.0
+              : Curves.easeOutBack.transform((t / 0.65).clamp(0.0, 1.0));
+          final ringProgress = widget.disableAnimations
+              ? 1.0
+              : Curves.easeOutCubic.transform(t);
+          final tickProgress = widget.disableAnimations
+              ? 1.0
+              : Curves.easeOutCubic.transform(((t - 0.25) / 0.75).clamp(0.0, 1.0));
+
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              // Subtle expanding confirmation ring (hidden once settled)
+              if (!widget.disableAnimations && t < 1.0)
+                Opacity(
+                  opacity: (1.0 - ringProgress) * 0.45,
+                  child: Transform.scale(
+                    scale: 0.72 + ringProgress * 0.56,
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: KtColors.confirmed,
+                          width: 2.5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              // Main solid confirmed disc with animated self-drawing checkmark
+              Transform.scale(
+                scale: 0.6 + 0.4 * discScale,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: const BoxDecoration(
+                    color: KtColors.confirmed,
+                    shape: BoxShape.circle,
+                  ),
+                  child: CustomPaint(
+                    painter: _AnimatedTickPainter(progress: tickProgress),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _AnimatedTickPainter extends CustomPainter {
+  const _AnimatedTickPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0) return;
+
+    final path = Path()
+      ..moveTo(size.width * 0.28, size.height * 0.52)
+      ..lineTo(size.width * 0.44, size.height * 0.67)
+      ..lineTo(size.width * 0.73, size.height * 0.35);
+
+    final metric = path.computeMetrics().first;
+    final extract = metric.extractPath(0, metric.length * progress);
+
+    final paint = Paint()
+      ..color = KtColors.background
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5.0
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+
+    canvas.drawPath(extract, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedTickPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }
 
 class _NotConfirmedStage extends StatelessWidget {

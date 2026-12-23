@@ -3,6 +3,8 @@ class AppStrings {
   AppStrings._();
 
   static const String appName = 'KT Pay';
+  static const String shopFullName = 'Kumar Tractors Pay';
+  static const String shopShortName = 'Kumar Tractors';
   static const String rupeeSymbol = '₹';
 
   // Config error

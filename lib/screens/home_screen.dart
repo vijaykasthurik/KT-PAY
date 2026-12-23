@@ -71,26 +71,51 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       body: SafeArea(
         child: Column(
           children: [
-            // Minimal header bar with brand mark
+            // Minimal editorial header bar with logo and shop identity
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 8),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const KtPayLogo(size: 32),
-                  const SizedBox(width: 10),
-                  const Text(
-                    AppStrings.appName,
-                    style: TextStyle(
-                      fontFamily: KtFonts.display,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: KtColors.textPrimary,
-                      letterSpacing: -0.3,
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          AppStrings.appName,
+                          style: TextStyle(
+                            fontFamily: KtFonts.display,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: KtColors.textPrimary,
+                            letterSpacing: -0.3,
+                            height: 1.05,
+                          ),
+                        ),
+                        SizedBox(height: 1),
+                        Text(
+                          AppStrings.shopShortName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: KtFonts.body,
+                            fontFamilyFallback: KtFonts.bodyFallback,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: KtColors.textSecondary,
+                            letterSpacing: 0.1,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
               ),
             ),
+            const Divider(height: 1, thickness: 1, color: KtColors.hairline),
 
             // Late-payment confirmation banner (only when confirmed after countdown)
             if (state.lateBannerMessage != null &&
