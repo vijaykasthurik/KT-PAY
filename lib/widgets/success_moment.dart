@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -18,12 +19,12 @@ class SuccessMoment extends StatefulWidget {
     super.key,
     required this.order,
     required this.onTap,
-    required this.onRippleProgress,
+    required this.rippleNotifier,
   });
 
   final PaymentOrder order;
   final VoidCallback onTap;
-  final ValueChanged<double> onRippleProgress;
+  final ValueNotifier<double> rippleNotifier;
 
   @override
   State<SuccessMoment> createState() => _SuccessMomentState();
@@ -40,9 +41,12 @@ class _SuccessMomentState extends State<SuccessMoment>
   @override
   void initState() {
     super.initState();
-    _controller.addListener(() {
-      widget.onRippleProgress(_controller.value);
-    });
+    _controller.addListener(_syncRipple);
+  }
+
+  void _syncRipple() {
+    if (_disableAnimations) return;
+    widget.rippleNotifier.value = _controller.value;
   }
 
   @override
@@ -50,6 +54,7 @@ class _SuccessMomentState extends State<SuccessMoment>
     super.didChangeDependencies();
     _disableAnimations = MediaQuery.disableAnimationsOf(context);
     if (_disableAnimations) {
+      _controller.stop();
       _controller.value = 1.0;
     } else if (_controller.status == AnimationStatus.dismissed) {
       _controller.forward();
@@ -58,8 +63,14 @@ class _SuccessMomentState extends State<SuccessMoment>
 
   @override
   void dispose() {
-    widget.onRippleProgress(0.0);
+    _controller.removeListener(_syncRipple);
     _controller.dispose();
+    // Reset ripple safely after frame so no listener fires during unmount.
+    scheduleMicrotask(() {
+      try {
+        widget.rippleNotifier.value = 0.0;
+      } catch (_) {}
+    });
     super.dispose();
   }
 
@@ -76,7 +87,7 @@ class _SuccessMomentState extends State<SuccessMoment>
             '${AppStrings.paymentReceived} ${Money.formatPaise(widget.order.amountPaise)}'
             '${widget.order.payerName.isNotEmpty ? ' from ${widget.order.payerName}' : ''}',
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 28, 22, 26),
+          padding: const EdgeInsets.fromLTRB(22, 48, 22, 26),
           child: AnimatedBuilder(
             animation: _controller,
             builder: (context, _) {

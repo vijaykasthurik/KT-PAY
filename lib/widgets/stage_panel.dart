@@ -23,7 +23,7 @@ class StagePanel extends StatelessWidget {
     required this.onCheckAgain,
     required this.onNewPayment,
     required this.onRetry,
-    required this.onSuccessRipple,
+    required this.rippleNotifier,
   });
 
   final PaymentState state;
@@ -36,7 +36,7 @@ class StagePanel extends StatelessWidget {
   final VoidCallback onCheckAgain;
   final VoidCallback onNewPayment;
   final VoidCallback onRetry;
-  final ValueChanged<double> onSuccessRipple;
+  final ValueNotifier<double> rippleNotifier;
 
   @override
   Widget build(BuildContext context) {
@@ -67,7 +67,7 @@ class StagePanel extends StatelessWidget {
           key: const ValueKey('stage_success'),
           order: state.activeOrder!,
           onTap: onNewPayment,
-          onRippleProgress: onSuccessRipple,
+          rippleNotifier: rippleNotifier,
         ),
       StageKind.notConfirmed => _NotConfirmedStage(
           key: const ValueKey('stage_not_confirmed'),
@@ -159,7 +159,7 @@ class _NotConfirmedStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
+      padding: const EdgeInsets.fromLTRB(22, 46, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -278,7 +278,7 @@ class _ErrorStage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 28, 22, 20),
+      padding: const EdgeInsets.fromLTRB(22, 54, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,

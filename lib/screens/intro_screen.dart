@@ -33,6 +33,7 @@ class _IntroScreenState extends ConsumerState<IntroScreen>
     duration: KtMotion.introTotal,
   );
 
+  Timer? _skipTimer;
   bool _hapticFired = false;
   bool _navigated = false;
   bool _disableAnimations = false;
@@ -60,7 +61,8 @@ class _IntroScreenState extends ConsumerState<IntroScreen>
     _disableAnimations = MediaQuery.disableAnimationsOf(context);
     if (_disableAnimations) {
       _controller.stop();
-      Future<void>.delayed(const Duration(milliseconds: 220), () {
+      _skipTimer?.cancel();
+      _skipTimer = Timer(const Duration(milliseconds: 220), () {
         _goHome(instant: true);
       });
     } else if (_controller.status == AnimationStatus.dismissed && !_navigated) {
@@ -94,6 +96,7 @@ class _IntroScreenState extends ConsumerState<IntroScreen>
 
   @override
   void dispose() {
+    _skipTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -122,7 +125,7 @@ class _IntroScreenState extends ConsumerState<IntroScreen>
         body: AnimatedBuilder(
           animation: _controller,
           builder: (context, _) {
-            final t = _disableAnimations ? 0.72 : _controller.value;
+            final t = _disableAnimations ? 0.82 : _controller.value;
 
             // Phase timelines mapped cleanly across 0.0 -> 1.0 (2.4s total)
             final sweepIn = Curves.easeOutCubic.transform((t / 0.29).clamp(0.0, 1.0));
@@ -280,18 +283,21 @@ class _LetterRevealWord extends StatelessWidget {
             ((progress - start) / 0.42).clamp(0.0, 1.0),
           );
           return ClipRect(
-            child: Transform.translate(
-              offset: Offset(0, (1.0 - local) * 32),
-              child: Opacity(
-                opacity: local.clamp(0.0, 1.0),
-                child: Text(
-                  chars[i],
-                  style: const TextStyle(
-                    fontFamily: KtFonts.display,
-                    fontSize: 29,
-                    fontWeight: FontWeight.w700,
-                    color: KtColors.textPrimary,
-                    letterSpacing: 1.6,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+              child: Transform.translate(
+                offset: Offset(0, (1.0 - local) * 32),
+                child: Opacity(
+                  opacity: local.clamp(0.0, 1.0),
+                  child: Text(
+                    chars[i],
+                    style: const TextStyle(
+                      fontFamily: KtFonts.display,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w700,
+                      color: KtColors.textPrimary,
+                      letterSpacing: 1.2,
+                    ),
                   ),
                 ),
               ),
@@ -337,34 +343,34 @@ class _IntroFurrowPainter extends CustomPainter {
         ..color = baseColor;
 
       // Lines start off-screen, sweep toward edges, bend gently to center, then spread to home edges!
-      final homeInset = 6.0 + frac * (w * 0.25);
+      final xSpread = frac * (w * 0.25);
       final bendStrength = math.sin(converge * math.pi) * (1.0 - spreadOut);
-      final midPull = bendStrength * (w * 0.34 - homeInset * 0.5);
+      final midPull = bendStrength * (w * 0.34 - xSpread * 0.5);
 
       final startSlideX = (1.0 - sweepIn) * (w * 0.45);
-      final bow = 26.0 + frac * 18.0;
+      final bow = 22.0 + frac * 14.0;
 
       final left = Path()
-        ..moveTo(-12 - startSlideX, -20)
+        ..moveTo(-18 + xSpread * 0.82 - startSlideX, -24)
         ..cubicTo(
-          homeInset + bow + midPull - startSlideX,
+          xSpread + bow + midPull - startSlideX,
           h * 0.28,
-          homeInset - bow * 0.45 + midPull * 0.9 - startSlideX,
-          h * 0.64,
-          homeInset * 0.65 - startSlideX,
-          h + 20,
+          xSpread * 0.88 - bow * 0.35 + midPull * 0.9 - startSlideX,
+          h * 0.66,
+          xSpread * 0.58 - 6 - startSlideX,
+          h + 24,
         );
       canvas.drawPath(left, paint);
 
       final right = Path()
-        ..moveTo(w + 12 + startSlideX, -20)
+        ..moveTo(w + 18 - xSpread * 0.82 + startSlideX, -24)
         ..cubicTo(
-          w - homeInset - bow - midPull + startSlideX,
+          w - xSpread - bow - midPull + startSlideX,
           h * 0.28,
-          w - homeInset + bow * 0.45 - midPull * 0.9 + startSlideX,
-          h * 0.64,
-          w - homeInset * 0.65 + startSlideX,
-          h + 20,
+          w - xSpread * 0.88 + bow * 0.35 - midPull * 0.9 + startSlideX,
+          h * 0.66,
+          w - xSpread * 0.58 + 6 + startSlideX,
+          h + 24,
         );
       canvas.drawPath(right, paint);
     }

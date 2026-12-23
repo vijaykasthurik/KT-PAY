@@ -43,7 +43,7 @@ class AmountStage extends StatelessWidget {
     final fontSize = _computeHeroFontSize(displayText.length);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 10, 22, 20),
+      padding: const EdgeInsets.fromLTRB(22, 42, 22, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -61,7 +61,7 @@ class AmountStage extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           // Tap anywhere on the hero amount to focus keyboard immediately.
           GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -153,7 +153,7 @@ class AmountStage extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 12),
           Center(
             child: Text(
               isOverLimit ? AppStrings.amountRangeHint : AppStrings.wholeRupeesOnly,
@@ -166,21 +166,41 @@ class AmountStage extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 22),
-          // Quick amount pills centered cleanly (wrap gracefully at 360dp / 1.3x)
-          Center(
-            child: Wrap(
-              alignment: WrapAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: _quickAmounts.map((amount) {
-                return _SpringPill(
-                  label: Money.formatRupees(amount),
-                  selected: state.parsedRupees == amount,
-                  onTap: () => onQuickAmount(amount),
+          const SizedBox(height: 28),
+          // Quick amount pills as 4 sleek horizontal pills (wrap gracefully at 1.3x scale)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+              final useGrid = constraints.maxWidth < 320 || textScale > 1.25;
+              if (useGrid) {
+                return Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: _quickAmounts.map((amount) {
+                    return _SpringPill(
+                      label: Money.formatRupees(amount),
+                      selected: state.parsedRupees == amount,
+                      onTap: () => onQuickAmount(amount),
+                    );
+                  }).toList(),
                 );
-              }).toList(),
-            ),
+              }
+              return Row(
+                children: [
+                  for (var i = 0; i < _quickAmounts.length; i++) ...[
+                    Expanded(
+                      child: _SpringPill(
+                        label: Money.formatRupees(_quickAmounts[i]),
+                        selected: state.parsedRupees == _quickAmounts[i],
+                        onTap: () => onQuickAmount(_quickAmounts[i]),
+                      ),
+                    ),
+                    if (i < _quickAmounts.length - 1) const SizedBox(width: 8),
+                  ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 22),
           // Full-width electric blue "Create QR" button with subtle glow when alive
@@ -352,25 +372,29 @@ class _SpringPillState extends State<_SpringPill> {
         curve: KtMotion.easeOut,
         child: AnimatedContainer(
           duration: disable ? Duration.zero : KtMotion.quick,
-          constraints: const BoxConstraints(minHeight: 48, minWidth: 74),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           decoration: BoxDecoration(
             color: widget.selected ? KtColors.receivedTint : KtColors.background,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(
               color: widget.selected ? KtColors.brand : KtColors.hairline,
-              width: widget.selected ? 1.4 : 1.0,
+              width: widget.selected ? 1.5 : 1.0,
             ),
           ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.label,
-            style: TextStyle(
-              fontFamily: KtFonts.display,
-              fontSize: 15.5,
-              fontWeight: FontWeight.w600,
-              color: widget.selected ? KtColors.brand : KtColors.textPrimary,
-              fontFeatures: KtFonts.tabularFigures,
+          child: Center(
+            widthFactor: 1.0,
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              softWrap: false,
+              style: TextStyle(
+                fontFamily: KtFonts.display,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w600,
+                color: widget.selected ? KtColors.brand : KtColors.textPrimary,
+                fontFeatures: KtFonts.tabularFigures,
+              ),
             ),
           ),
         ),

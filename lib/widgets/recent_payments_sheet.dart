@@ -48,7 +48,7 @@ class _RecentPaymentsSheetState extends State<RecentPaymentsSheet> {
       minChildSize: widget.minChildSize,
       maxChildSize: 0.88,
       snap: true,
-      snapSizes: [widget.minChildSize, 0.42, 0.88],
+      snapSizes: [widget.minChildSize, widget.initialChildSize, 0.88],
       builder: (context, scrollController) {
         return Container(
           decoration: BoxDecoration(
@@ -430,44 +430,51 @@ class _ExpandablePaymentRow extends StatelessWidget {
               ),
 
               // Smooth inline details expansion (hides missing fields, never invents values!)
-              AnimatedCrossFade(
-                duration: disable ? Duration.zero : KtMotion.standard,
-                sizeCurve: KtMotion.easeOut,
-                crossFadeState: isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
-                firstChild: const SizedBox.shrink(),
-                secondChild: Padding(
+              if (isExpanded)
+                Padding(
                   padding: const EdgeInsets.only(top: 12, left: 56),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Divider(height: 1, color: KtColors.hairline),
-                      const SizedBox(height: 10),
-                      _InlineDetail(
-                        label: AppStrings.detailsStatus,
-                        value: status.label,
-                        valueColor: status.color,
-                      ),
-                      _InlineDetail(
-                        label: AppStrings.detailsTime,
-                        value: dateTimeStr,
-                      ),
-                      if (order.payerName.trim().isNotEmpty)
-                        _InlineDetail(
-                          label: AppStrings.detailsPayer,
-                          value: order.payerName.trim(),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: disable ? Duration.zero : KtMotion.quick,
+                    curve: KtMotion.easeOut,
+                    builder: (context, t, child) {
+                      return Opacity(
+                        opacity: t,
+                        child: Transform.translate(
+                          offset: Offset(0, (1.0 - t) * -6),
+                          child: child,
                         ),
-                      if (order.bankRef.trim().isNotEmpty)
+                      );
+                    },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const Divider(height: 1, color: KtColors.hairline),
+                        const SizedBox(height: 10),
                         _InlineDetail(
-                          label: AppStrings.detailsUpiRef,
-                          value: order.bankRef.trim(),
-                          tabular: true,
+                          label: AppStrings.detailsStatus,
+                          value: status.label,
+                          valueColor: status.color,
                         ),
-                    ],
+                        _InlineDetail(
+                          label: AppStrings.detailsTime,
+                          value: dateTimeStr,
+                        ),
+                        if (order.payerName.trim().isNotEmpty)
+                          _InlineDetail(
+                            label: AppStrings.detailsPayer,
+                            value: order.payerName.trim(),
+                          ),
+                        if (order.bankRef.trim().isNotEmpty)
+                          _InlineDetail(
+                            label: AppStrings.detailsUpiRef,
+                            value: order.bankRef.trim(),
+                            tabular: true,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

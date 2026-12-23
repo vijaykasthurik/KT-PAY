@@ -98,7 +98,7 @@ class _QrMomentState extends State<QrMoment>
     final note = UpiUri.buildNote(widget.order.orderId);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 16),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

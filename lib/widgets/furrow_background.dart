@@ -16,7 +16,7 @@ class FurrowBackground extends StatefulWidget {
     super.key,
     this.isActive = true,
     this.quietCenter = false,
-    this.rippleProgress,
+    this.rippleListenable,
   });
 
   /// Stops background motion when app is backgrounded or inactive.
@@ -25,9 +25,9 @@ class FurrowBackground extends StatefulWidget {
   /// Slightly widens the calm white center zone (used while QR is displayed).
   final bool quietCenter;
 
-  /// Optional 0..1 progress driving one crisp furrow ripple across the screen
-  /// during the Payment Received moment.
-  final double? rippleProgress;
+  /// Optional listenable driving one crisp furrow ripple across the screen
+  /// during the Payment Received moment without rebuilding the whole screen.
+  final ValueNotifier<double>? rippleListenable;
 
   @override
   State<FurrowBackground> createState() => _FurrowBackgroundState();
@@ -96,17 +96,20 @@ class _FurrowBackgroundState extends State<FurrowBackground>
 
   @override
   Widget build(BuildContext context) {
+    final Listenable merged = widget.rippleListenable != null
+        ? Listenable.merge([_drift, widget.rippleListenable!])
+        : _drift;
     return RepaintBoundary(
       child: IgnorePointer(
         child: AnimatedBuilder(
-          animation: _drift,
+          animation: merged,
           builder: (context, _) {
             return CustomPaint(
               painter: _FurrowEdgePainter(
                 phase: _drift.value * math.pi * 2,
                 density: _lineDensity,
                 quietCenter: widget.quietCenter,
-                rippleProgress: widget.rippleProgress,
+                rippleProgress: widget.rippleListenable?.value,
               ),
               size: Size.infinite,
             );
@@ -147,32 +150,32 @@ class _FurrowEdgePainter extends CustomPainter {
       final alpha = (0.95 - frac * 0.62).clamp(0.18, 0.95);
       linePaint.color = KtColors.furrow.withValues(alpha: alpha);
 
-      final baseInset = 6.0 + frac * maxBand;
-      final curveBow = 26.0 + frac * 18.0 + driftOffset * (0.4 + frac * 0.6);
+      final xSpread = frac * maxBand;
+      final curveBow = 22.0 + frac * 14.0 + driftOffset * (0.4 + frac * 0.6);
 
-      // Left edge flowing furrow
+      // Left edge flowing parallel furrow (starts spaced apart, never pinched at corner)
       final left = Path()
-        ..moveTo(-12, -20)
+        ..moveTo(-18 + xSpread * 0.82, -24)
         ..cubicTo(
-          baseInset + curveBow,
-          h * 0.26,
-          baseInset - curveBow * 0.45,
+          xSpread + curveBow,
+          h * 0.28,
+          xSpread * 0.88 - curveBow * 0.35,
           h * 0.66,
-          baseInset * 0.65,
-          h + 20,
+          xSpread * 0.58 - 6,
+          h + 24,
         );
       canvas.drawPath(left, linePaint);
 
-      // Right edge mirrored flowing furrow
+      // Right edge mirrored flowing parallel furrow
       final right = Path()
-        ..moveTo(w + 12, -20)
+        ..moveTo(w + 18 - xSpread * 0.82, -24)
         ..cubicTo(
-          w - baseInset - curveBow,
+          w - xSpread - curveBow,
           h * 0.28,
-          w - baseInset + curveBow * 0.45,
-          h * 0.68,
-          w - baseInset * 0.65,
-          h + 20,
+          w - xSpread * 0.88 + curveBow * 0.35,
+          h * 0.66,
+          w - xSpread * 0.58 + 6,
+          h + 24,
         );
       canvas.drawPath(right, linePaint);
     }

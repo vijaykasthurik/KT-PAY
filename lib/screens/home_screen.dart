@@ -22,9 +22,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
   final TextEditingController _amountController = TextEditingController();
   final FocusNode _amountFocusNode = FocusNode();
+  final ValueNotifier<double> _rippleNotifier = ValueNotifier<double>(0.0);
 
   bool _isForeground = true;
-  double _rippleProgress = 0.0;
 
   @override
   void initState() {
@@ -37,6 +37,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     WidgetsBinding.instance.removeObserver(this);
     _amountController.dispose();
     _amountFocusNode.dispose();
+    _rippleNotifier.dispose();
     super.dispose();
   }
 
@@ -88,10 +89,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     final summary = state.todayConfirmedSummary;
     final screenH = MediaQuery.sizeOf(context).height;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
     final isQrActive = state.stage == StageKind.qrWaiting;
     final sheetInitial = isQrActive
-        ? (screenH < 720 ? 0.23 : 0.29)
-        : (screenH < 720 ? 0.30 : 0.36);
+        ? (screenH < 720 ? 0.19 : 0.24)
+        : (textScale > 1.15 ? 0.25 : (screenH < 720 ? 0.28 : 0.34));
 
     return Scaffold(
       backgroundColor: KtColors.background,
@@ -102,7 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
             child: FurrowBackground(
               isActive: _isForeground,
               quietCenter: isQrActive,
-              rippleProgress: _rippleProgress > 0 ? _rippleProgress : null,
+              rippleListenable: _rippleNotifier,
             ),
           ),
 
@@ -242,11 +244,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           onCheckAgain: controller.checkAgain,
                           onNewPayment: controller.resetToAmount,
                           onRetry: controller.retryCreateOrder,
-                          onSuccessRipple: (p) {
-                            if (mounted) {
-                              setState(() => _rippleProgress = p);
-                            }
-                          },
+                          rippleNotifier: _rippleNotifier,
                         ),
                       ),
                     ),
@@ -265,7 +263,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 state.stage == StageKind.qrWaiting ? state.activeOrder?.orderId : null,
             lastConfirmedOrderId: state.lastConfirmedOrderId,
             initialChildSize: sheetInitial,
-            minChildSize: 0.21,
+            minChildSize: 0.18,
           ),
         ],
       ),

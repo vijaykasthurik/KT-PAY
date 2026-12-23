@@ -78,14 +78,15 @@ void main() {
     expect(expectedUri.contains('pa=${AppConfig.upiId}'), isTrue);
     expect(expectedUri.contains('tn=KTAB12'), isTrue);
 
-    // Verify QrImageView carries the exact expected payload by checking constructor data via painter semantics
-    // (qr_flutter exposes validate/errorState builders; verify exact URI round-trip via QrPainter).
-    final painter = QrPainter(
-      data: expectedUri,
-      version: QrVersions.auto,
-      errorCorrectionLevel: QrErrorCorrectLevel.M,
-    );
-    final imgData = await painter.toImageData(240);
+    // Verify exact URI round-trip via QrPainter inside runAsync so rasterization completes cleanly.
+    final imgData = await tester.runAsync(() async {
+      final painter = QrPainter(
+        data: expectedUri,
+        version: QrVersions.auto,
+        errorCorrectionLevel: QrErrorCorrectLevel.M,
+      );
+      return painter.toImageData(240);
+    });
     expect(imgData, isNotNull);
     expect(imgData!.lengthInBytes, greaterThan(1000));
   });
