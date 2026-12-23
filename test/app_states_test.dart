@@ -113,18 +113,18 @@ void main() {
     expect(effects.enterQrCalls, 1);
 
     // Still WAITING must NOT show success
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text(AppStrings.receivedLabel), findsNothing);
     expect(find.text(AppStrings.waitingForPayment), findsOneWidget);
 
-    // Backend marks PAID -> Received moment
+    // Backend marks PAID -> Received moment confirms within 2s
     backend.markPaid(
       created.orderId,
       payerName: 'Mr Test Payer',
       bankRef: '123456789012',
     );
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 2));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text(AppStrings.receivedLabel), findsWidgets);
