@@ -21,6 +21,8 @@ class BackendException implements Exception {
 /// Abstract backend interface so tests can inject a fake implementation
 /// that exists only inside the test directory.
 abstract class PaymentBackendClient {
+  Future<void> ping();
+
   Future<void> health();
 
   Future<PaymentOrder> createOrder({
@@ -58,6 +60,14 @@ class AppsScriptBackendClient implements PaymentBackendClient {
     final host = uri.host.toLowerCase();
     return host == 'script.google.com' ||
         host.endsWith('.googleusercontent.com');
+  }
+
+  @override
+  Future<void> ping() async {
+    final json = await _post({'action': 'ping'});
+    if (json['ok'] != true) {
+      throw const BackendException(BackendErrorType.serverError, 'Ping failed');
+    }
   }
 
   @override

@@ -150,13 +150,14 @@ final paymentControllerProvider =
     NotifierProvider<PaymentController, PaymentState>(PaymentController.new);
 
 class PaymentController extends Notifier<PaymentState> {
-  static const Duration activePollInterval = Duration(milliseconds: 2500);
-  static const Duration latePollFastInterval = Duration(seconds: 8);
-  static const Duration latePollSlowInterval = Duration(seconds: 20);
-  static const Duration maxBackoff = Duration(seconds: 15);
+  static const Duration activePollInterval = Duration(seconds: 2);
+  static const Duration latePollFastInterval = Duration(seconds: 6);
+  static const Duration latePollSlowInterval = Duration(seconds: 15);
+  static const Duration maxBackoff = Duration(seconds: 4);
   static const Duration lateWindow = Duration(minutes: 30);
   static const Duration successAutoDismiss = Duration(seconds: 4);
   static const Duration dailyPruneInterval = Duration(hours: 24);
+  static const Duration keepWarmMinGap = Duration(seconds: 45);
 
   final Uuid _uuid = const Uuid();
 
@@ -171,6 +172,7 @@ class PaymentController extends Notifier<PaymentState> {
   bool _isInForeground = true;
   bool _disposed = false;
   int _consecutivePollErrors = 0;
+  int _lastKeepWarmMs = 0;
 
   late PaymentBackendClient _backend;
   late PaymentDatabase _db;
@@ -282,17 +284,37 @@ class PaymentController extends Notifier<PaymentState> {
     });
   }
 
+  /// Lightweight keep-warm ping when user starts typing an amount or app resumes,
+  /// throttled to at most once every 45s. Keeps Google Apps Script hot so Create QR
+  /// and Received checks never suffer cold-start sleep.
+  void _keepServerWarm() {
+    final now = _nowMs();
+    if (now - _lastKeepWarmMs < keepWarmMinGap.inMilliseconds) return;
+    _lastKeepWarmMs = now;
+    unawaited(
+      _backend.ping().then((_) {
+        if (!_disposed && state.isOffline) {
+          state = state.copyWith(isOffline: false);
+        }
+      }).catchError((_) {}),
+    );
+  }
+
   void setAmountInput(String raw) {
     // Allow only whole digits, max 6 digits (1,00,000).
     final digits = raw.replaceAll(RegExp(r'[^0-9]'), '');
     final trimmed = digits.replaceFirst(RegExp(r'^0+'), '');
     final capped = trimmed.length > 6 ? trimmed.substring(0, 6) : trimmed;
+    if (capped.isNotEmpty) {
+      _keepServerWarm();
+    }
     if (capped == state.amountInput) return;
     state = state.copyWith(amountInput: capped);
   }
 
   void setQuickAmount(int rupees) {
     if (rupees < Money.minRupees || rupees > Money.maxRupees) return;
+    _keepServerWarm();
     state = state.copyWith(amountInput: rupees.toString());
   }
 
@@ -422,7 +444,10 @@ class PaymentController extends Notifier<PaymentState> {
     return Duration(milliseconds: ms);
   }
 
-  Future<void> _checkActiveOrder({bool manual = false}) async {
+  Future<void> _checkActiveOrder({
+    bool manual = false,
+    bool forceCheck = false,
+  }) async {
     final order = state.activeOrder;
     if (order == null || _isCheckInFlight || _disposed) return;
 
@@ -434,7 +459,7 @@ class PaymentController extends Notifier<PaymentState> {
     try {
       final updated = await _backend.checkOrder(
         orderId: order.orderId,
-        force: manual,
+        force: manual || forceCheck,
       );
       _consecutivePollErrors = 0;
       if (_disposed) return;
@@ -694,11 +719,14 @@ class PaymentController extends Notifier<PaymentState> {
         state = state.copyWith(secondsRemaining: remaining);
         _effects.enterQrDisplayMode();
         _startCountdown();
-        _scheduleNextActivePoll(immediate: true);
+        // Force immediate fresh Gmail check on return from GPay/PhonePe/unlock.
+        unawaited(_checkActiveOrder(manual: false, forceCheck: true));
+        _scheduleNextActivePoll(immediate: false);
       }
     } else if (state.stage == StageKind.notConfirmed) {
       _startLatePolling(immediate: true);
     } else {
+      _keepServerWarm();
       _ensureLatePollingIfNeeded();
     }
   }

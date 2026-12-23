@@ -20,8 +20,8 @@ var TAB_LOG = 'Log';
 
 var CACHE_LAST_SCAN_KEY = 'KT_PAY_LAST_SCAN_MS';
 var CACHE_SHEET_ID_KEY = 'KT_PAY_SHEET_ID_CACHE';
-var SCAN_THROTTLE_MS = 1500;
-var LOCK_TIMEOUT_MS = 15000;
+var SCAN_THROTTLE_MS = 1000;
+var LOCK_TIMEOUT_MS = 12000;
 var _cachedSpreadsheet = null;
 
 var HEADERS_ORDERS = [
@@ -119,6 +119,10 @@ function doPost(e) {
     }
 
     var action = String(body.action || '');
+    if (action === 'ping') {
+      // Ultra-fast keep-warm endpoint: touches neither Gmail nor Sheets.
+      return jsonResponse_({ ok: true, warm: true, ts: Date.now() });
+    }
     if (action === 'health') {
       return jsonResponse_(handleHealth_());
     }
@@ -353,7 +357,7 @@ function handleCheckOrder_(body) {
     if (force || !lastScanMs || nowMs - lastScanMs >= SCAN_THROTTLE_MS) {
       cache.put(CACHE_LAST_SCAN_KEY, String(nowMs), 60);
       try {
-        scanBankEmails_(ss, ordersSheet, orders, nowMs, cache);
+        scanBankEmails_(ss, ordersSheet, orders, nowMs, cache, force);
       } catch (scanErr) {
         appendLog_(ss, 'ERROR', 'scan_error', orderId, String(scanErr && scanErr.message || scanErr));
       }
@@ -412,7 +416,7 @@ function handleCancelOrder_(body) {
 /**
  * Scan Gmail strictly for BANK_SENDERS emails since the earliest active order window.
  */
-function scanBankEmails_(ss, ordersSheet, orders, nowMs, cache) {
+function scanBankEmails_(ss, ordersSheet, orders, nowMs, cache, force) {
   if (!Array.isArray(BANK_SENDERS) || BANK_SENDERS.length === 0) {
     throw new Error('BANK_SENDERS must not be empty');
   }
@@ -470,8 +474,9 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs, cache) {
       if (!msgId) continue;
 
       // Skip quickly if already confirmed/processed in Sheet or cached as non-matching.
+      // When force=true (manual Check again / resume), re-check cached soft skips too.
       if (processedSet['MSG:' + msgId]) continue;
-      if (cache && cache.get('KT_SKIP_' + msgId) === '1') continue;
+      if (!force && cache && cache.get('KT_SKIP_' + msgId) === '1') continue;
 
       var fullMsg = Gmail.Users.Messages.get('me', msgId, {
         format: 'full',

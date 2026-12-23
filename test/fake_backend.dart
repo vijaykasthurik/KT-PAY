@@ -24,6 +24,9 @@ class FakeBackendClient implements PaymentBackendClient {
   int cancelCalls = 0;
 
   @override
+  Future<void> ping() async {}
+
+  @override
   Future<void> health() async {}
 
   @override

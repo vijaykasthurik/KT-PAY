@@ -48,8 +48,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       setState(() => _isForeground = true);
       controller.onAppResumed();
     } else if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.hidden) {
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      // Do NOT stop polling on transient `inactive` (e.g. notification shade / dialog).
       setState(() => _isForeground = false);
       controller.onAppPaused();
     }
