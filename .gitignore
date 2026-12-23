@@ -1,0 +1,47 @@
+# Secrets and local configuration (NEVER commit)
+lib/config.dart
+config.dart
+backend/Secrets.gs
+Secrets.gs
+.clasp.json
+.clasprc.json
+android/key.properties
+key.properties
+*.jks
+*.keystore
+*.p12
+*.pem
+
+# Build outputs and packages
+*.apk
+*.aab
+build/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# Local IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+*.log
+
+# Prompt / automation markers
+PROMPT.md
+prompt.md
+prompt.txt
+PROMPT.txt
+.build-complete
+.autopush.log
+
+# Android local files
+android/local.properties
+android/.gradle/
+android/app/debug/
+android/app/profile/
+android/app/release/
