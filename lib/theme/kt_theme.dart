@@ -1,22 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Strict monochrome palette + green (confirmed only) + amber (unconfirmed only).
+/// KT Pay v2.0 "Furrow" colour palette.
+/// White is at least 80% of every screen. Electric blue appears only where it
+/// means something: brand, main action, and money received. Neon cyan (#2FD5FF)
+/// is decoration/glow only — NEVER text.
 class KtColors {
   KtColors._();
 
   static const Color background = Color(0xFFFFFFFF);
-  static const Color textPrimary = Color(0xFF0A0A0A);
-  static const Color textSecondary = Color(0xFF6B6B6B);
-  static const Color hairline = Color(0xFFEAEAEA);
+  static const Color textPrimary = Color(0xFF07090F);
+  static const Color textSecondary = Color(0xFF5E6472);
+  static const Color hairline = Color(0xFFE8EBF2);
+  static const Color furrow = Color(0xFFE8EBF2);
 
-  /// Subtle neutral tint derived from text/hairline for quiet chips & surfaces.
-  static const Color surfaceSubtle = Color(0xFFF6F6F6);
+  /// Subtle cool neutral surface derived from background/hairline.
+  static const Color surfaceSubtle = Color(0xFFF5F7FB);
 
-  /// Reserved ONLY for confirmed payments.
-  static const Color confirmed = Color(0xFF0B8A4B);
-  static const Color confirmedTint = Color(0xFFEBF5EF);
+  /// Brand & confirmed "Received" electric blue.
+  static const Color brand = Color(0xFF1746FF);
+  static const Color received = Color(0xFF1746FF);
+  static const Color receivedTint = Color(0xFFEEF2FF);
 
-  /// Reserved ONLY for unconfirmed payments.
+  /// Neon cyan accent — soft glow decoration ONLY, never text.
+  static const Color neon = Color(0xFF2FD5FF);
+
+  /// Reserved ONLY for "Not confirmed yet" and waiting amber states.
   static const Color unconfirmed = Color(0xFFA15C00);
   static const Color unconfirmedTint = Color(0xFFFBF3E6);
 }
@@ -35,13 +43,30 @@ class KtFonts {
   ];
 }
 
+/// Shared motion timings & curves across the whole app.
+class KtMotion {
+  KtMotion._();
+
+  static const Duration quick = Duration(milliseconds: 160);
+  static const Duration standard = Duration(milliseconds: 260);
+  static const Duration settle = Duration(milliseconds: 420);
+  static const Duration qrAssemble = Duration(milliseconds: 660);
+  static const Duration introTotal = Duration(milliseconds: 2400);
+  static const Duration successSequence = Duration(milliseconds: 950);
+
+  static const Curve easeOut = Curves.easeOutCubic;
+  static const Curve easeIn = Curves.easeInCubic;
+  static const Curve easeInOut = Curves.easeInOutCubic;
+  static const Curve spring = Curves.easeOutBack;
+}
+
 ThemeData buildKtTheme() {
   final base = ThemeData(
     useMaterial3: true,
     brightness: Brightness.light,
     scaffoldBackgroundColor: KtColors.background,
     colorScheme: const ColorScheme.light(
-      primary: KtColors.textPrimary,
+      primary: KtColors.brand,
       onPrimary: KtColors.background,
       secondary: KtColors.textPrimary,
       onSecondary: KtColors.background,

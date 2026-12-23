@@ -2,14 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/kt_theme.dart';
 
-/// Original KT Pay vector mark built from QR square modules (11×7 grid).
-/// The inner stroke of the K forms a payment tick (✓).
-/// Matches the Android adaptive icon, monochrome icon, and splash drawable.
+/// Approved Option A ("Tread") KT monogram.
+/// Tractor tyre tread chevrons forming the K beside a bevel-matched T.
+/// Single flat colour, optically balanced from 24px to 512px.
 class KtPayLogo extends StatelessWidget {
   const KtPayLogo({
     super.key,
     this.size = 48,
-    this.color = KtColors.textPrimary,
+    this.color = KtColors.brand,
   });
 
   final double size;
@@ -17,69 +17,77 @@ class KtPayLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: size,
-      height: size * (7 / 11),
-      child: CustomPaint(
-        painter: _KtPayLogoPainter(color: color),
+    return Semantics(
+      label: 'KT Pay logo',
+      image: true,
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _KtTreadLogoPainter(color: color),
+        ),
       ),
     );
   }
 }
 
-class _KtPayLogoPainter extends CustomPainter {
-  const _KtPayLogoPainter({required this.color});
+class _KtTreadLogoPainter extends CustomPainter {
+  const _KtTreadLogoPainter({required this.color});
 
   final Color color;
 
-  static const List<List<int>> _grid = <List<int>>[
-    [1, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1],
-    [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
-    [1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0],
-    [1, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0],
-    [1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0],
-    [1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0],
-    [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0],
-  ];
-
   @override
   void paint(Canvas canvas, Size size) {
+    final sx = size.width / 100.0;
+    final sy = size.height / 100.0;
     final paint = Paint()
       ..color = color
-      ..style = PaintingStyle.fill;
+      ..style = PaintingStyle.fill
+      ..isAntiAlias = true;
 
-    const cols = 11;
-    const rows = 7;
-    final cellW = size.width / cols;
-    final cellH = size.height / rows;
-    final cell = cellW < cellH ? cellW : cellH;
-    final gap = cell * 0.14;
-    final module = cell - gap;
-    final radius = Radius.circular(module * 0.12);
+    // K spine
+    final kSpine = Path()
+      ..moveTo(9 * sx, 20 * sy)
+      ..lineTo(22 * sx, 20 * sy)
+      ..lineTo(22 * sx, 80 * sy)
+      ..lineTo(9 * sx, 80 * sy)
+      ..close();
 
-    final totalW = cols * cell;
-    final totalH = rows * cell;
-    final ox = (size.width - totalW) / 2;
-    final oy = (size.height - totalH) / 2;
+    // Upper tractor tread chevron lug
+    final lugUpper = Path()
+      ..moveTo(26.5 * sx, 47.5 * sy)
+      ..lineTo(45.5 * sx, 20 * sy)
+      ..lineTo(60 * sx, 20 * sy)
+      ..lineTo(41 * sx, 47.5 * sy)
+      ..close();
 
-    for (var r = 0; r < rows; r++) {
-      for (var c = 0; c < cols; c++) {
-        if (_grid[r][c] == 0) continue;
-        final rect = RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            ox + c * cell + gap / 2,
-            oy + r * cell + gap / 2,
-            module,
-            module,
-          ),
-          radius,
-        );
-        canvas.drawRRect(rect, paint);
-      }
-    }
+    // Lower tractor tread chevron lug
+    final lugLower = Path()
+      ..moveTo(26.5 * sx, 52.5 * sy)
+      ..lineTo(41 * sx, 52.5 * sy)
+      ..lineTo(60 * sx, 80 * sy)
+      ..lineTo(45.5 * sx, 80 * sy)
+      ..close();
+
+    // Bevel-matched T
+    final tMark = Path()
+      ..moveTo(64.5 * sx, 20 * sy)
+      ..lineTo(92 * sx, 20 * sy)
+      ..lineTo(92 * sx, 32.5 * sy)
+      ..lineTo(82.5 * sx, 32.5 * sy)
+      ..lineTo(82.5 * sx, 80 * sy)
+      ..lineTo(69.5 * sx, 80 * sy)
+      ..lineTo(69.5 * sx, 32.5 * sy)
+      ..lineTo(56 * sx, 32.5 * sy)
+      ..close();
+
+    canvas.drawPath(kSpine, paint);
+    canvas.drawPath(lugUpper, paint);
+    canvas.drawPath(lugLower, paint);
+    canvas.drawPath(tMark, paint);
   }
 
   @override
-  bool shouldRepaint(covariant _KtPayLogoPainter oldDelegate) =>
+  bool shouldRepaint(covariant _KtTreadLogoPainter oldDelegate) =>
       oldDelegate.color != color;
 }

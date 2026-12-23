@@ -35,6 +35,8 @@ class PaymentState {
     this.recentOrders = const [],
     this.lateBannerMessage,
     this.initialized = false,
+    this.isOffline = false,
+    this.lastConfirmedOrderId,
   });
 
   final StageKind stage;
@@ -49,6 +51,11 @@ class PaymentState {
   final List<PaymentOrder> recentOrders;
   final String? lateBannerMessage;
   final bool initialized;
+  final bool isOffline;
+  final String? lastConfirmedOrderId;
+
+  bool get hasActiveWaitingPayment =>
+      stage == StageKind.qrWaiting || stage == StageKind.notConfirmed;
 
   int? get parsedRupees => Money.parseWholeRupees(amountInput);
   bool get isAmountValid => parsedRupees != null;
@@ -87,6 +94,9 @@ class PaymentState {
     String? lateBannerMessage,
     bool clearLateBanner = false,
     bool? initialized,
+    bool? isOffline,
+    String? lastConfirmedOrderId,
+    bool clearLastConfirmed = false,
   }) {
     return PaymentState(
       stage: stage ?? this.stage,
@@ -105,6 +115,10 @@ class PaymentState {
           ? null
           : (lateBannerMessage ?? this.lateBannerMessage),
       initialized: initialized ?? this.initialized,
+      isOffline: isOffline ?? this.isOffline,
+      lastConfirmedOrderId: clearLastConfirmed
+          ? null
+          : (lastConfirmedOrderId ?? this.lastConfirmedOrderId),
     );
   }
 }
@@ -229,6 +243,23 @@ class PaymentController extends Notifier<PaymentState> {
     }
   }
 
+  /// Fire one non-blocking health call during the intro to warm the backend
+  /// and detect offline state. Never delays the intro.
+  Future<void> warmUpHealth() async {
+    try {
+      await _backend.health();
+      if (!_disposed && state.isOffline) {
+        state = state.copyWith(isOffline: false);
+      }
+    } on BackendException catch (e) {
+      if (!_disposed && e.isOffline) {
+        state = state.copyWith(isOffline: true);
+      }
+    } catch (_) {
+      // Ignore silent warmup failures.
+    }
+  }
+
   Future<void> pruneOldRecords() async {
     try {
       await _db.pruneOlderThan30Days(nowMs: _nowMs());
@@ -313,6 +344,7 @@ class PaymentController extends Notifier<PaymentState> {
         secondsRemaining: remaining,
         recentOrders: orders,
         clearPendingRetry: true,
+        isOffline: false,
       );
 
       await _effects.enterQrDisplayMode();
@@ -325,6 +357,7 @@ class PaymentController extends Notifier<PaymentState> {
         stage: StageKind.error,
         errorIsOffline: e.isOffline,
         errorMessage: e.isOffline ? AppStrings.offlineMessage : e.message,
+        isOffline: e.isOffline ? true : state.isOffline,
       );
     } catch (_) {
       if (_disposed) return;
@@ -419,6 +452,15 @@ class PaymentController extends Notifier<PaymentState> {
           activeOrder: updated,
           recentOrders: orders,
           isCheckingNow: false,
+          isOffline: false,
+        );
+      }
+    } on BackendException catch (e) {
+      _consecutivePollErrors++;
+      if (!_disposed) {
+        state = state.copyWith(
+          isCheckingNow: false,
+          isOffline: e.isOffline ? true : state.isOffline,
         );
       }
     } catch (_) {
@@ -449,6 +491,8 @@ class PaymentController extends Notifier<PaymentState> {
       recentOrders: orders,
       isCheckingNow: false,
       isCancelling: false,
+      isOffline: false,
+      lastConfirmedOrderId: paidOrder.orderId,
       lateBannerMessage: isLate
           ? AppStrings.latePaymentConfirmed(Money.formatPaise(paidOrder.amountPaise))
           : null,
