@@ -1,7 +1,7 @@
 import 'money.dart';
 
 /// Hand-built UPI payment URI generator following exact spec rules:
-/// upi://pay?pa=<upiId>&pn=<payeeName>&am=<250.01>&cu=INR&tn=<note>
+/// `upi://pay?pa=<upiId>&pn=<payeeName>&am=<250.01>&cu=INR&tn=<note>`
 ///
 /// - Encodes pn and tn with Uri.encodeComponent (spaces become %20, NOT +).
 /// - Leaves '@' in pa unencoded.

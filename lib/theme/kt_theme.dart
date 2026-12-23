@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Strict monochrome palette + green (confirmed only) + amber (unconfirmed only).
 class KtColors {
