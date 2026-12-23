@@ -563,12 +563,41 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
 
 function decodeBase64Url_(data) {
   if (!data) return '';
-  var cleaned = String(data).replace(/\s+/g, '');
-  while (cleaned.length % 4 !== 0) {
-    cleaned += '=';
+  if (typeof data === 'object' && typeof data.length === 'number') {
+    var arr = [];
+    for (var i = 0; i < data.length; i++) {
+      arr.push(data[i]);
+    }
+    return Utilities.newBlob(arr).getDataAsString('UTF-8');
   }
-  var bytes = Utilities.base64DecodeWebSafe(cleaned);
-  return Utilities.newBlob(bytes).getDataAsString('UTF-8');
+  var rawStr = String(data);
+  var cleaned = rawStr.replace(/\s+/g, '');
+  if (!cleaned) return '';
+  // Guard if byte array was coerced to comma-separated numbers
+  if (/^-?\d+(,-?\d+){5,}$/.test(cleaned)) {
+    var nums = cleaned.split(',').map(function (n) {
+      return parseInt(n, 10);
+    });
+    return Utilities.newBlob(nums).getDataAsString('UTF-8');
+  }
+  // Convert base64url to standard padded base64
+  var std = cleaned.replace(/-/g, '+').replace(/_/g, '/');
+  while (std.length % 4 !== 0) {
+    std += '=';
+  }
+  try {
+    return Utilities.newBlob(Utilities.base64Decode(std)).getDataAsString('UTF-8');
+  } catch (e1) {
+    try {
+      return Utilities.newBlob(Utilities.base64DecodeWebSafe(cleaned)).getDataAsString('UTF-8');
+    } catch (e2) {
+      // Last resort: check if already readable HTML/plain text
+      if (/INR\s+[\d,]+\.\d{2}/i.test(rawStr)) {
+        return rawStr;
+      }
+      return '';
+    }
+  }
 }
 
 function readAllOrders_(ordersSheet) {
