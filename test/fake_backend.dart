@@ -55,7 +55,10 @@ class FakeBackendClient implements PaymentBackendClient {
   }
 
   @override
-  Future<PaymentOrder> checkOrder({required String orderId}) async {
+  Future<PaymentOrder> checkOrder({
+    required String orderId,
+    bool force = false,
+  }) async {
     checkCalls++;
     if (failCheckWith != null) {
       throw failCheckWith!;

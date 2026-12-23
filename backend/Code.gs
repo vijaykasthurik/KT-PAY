@@ -19,8 +19,10 @@ var TAB_PROCESSED = 'Processed';
 var TAB_LOG = 'Log';
 
 var CACHE_LAST_SCAN_KEY = 'KT_PAY_LAST_SCAN_MS';
-var SCAN_THROTTLE_MS = 4000;
-var LOCK_TIMEOUT_MS = 20000;
+var CACHE_SHEET_ID_KEY = 'KT_PAY_SHEET_ID_CACHE';
+var SCAN_THROTTLE_MS = 1500;
+var LOCK_TIMEOUT_MS = 15000;
+var _cachedSpreadsheet = null;
 
 var HEADERS_ORDERS = [
   'orderId',
@@ -153,11 +155,20 @@ function jsonResponse_(payload) {
 }
 
 function getSpreadsheet_() {
-  var sheetId = PropertiesService.getScriptProperties().getProperty(PROP_SHEET_ID);
-  if (!sheetId) {
-    return null;
+  if (_cachedSpreadsheet) {
+    return _cachedSpreadsheet;
   }
-  return SpreadsheetApp.openById(sheetId);
+  var cache = CacheService.getScriptCache();
+  var sheetId = cache.get(CACHE_SHEET_ID_KEY);
+  if (!sheetId) {
+    sheetId = PropertiesService.getScriptProperties().getProperty(PROP_SHEET_ID);
+    if (!sheetId) {
+      return null;
+    }
+    cache.put(CACHE_SHEET_ID_KEY, sheetId, 21600); // 6 hours
+  }
+  _cachedSpreadsheet = SpreadsheetApp.openById(sheetId);
+  return _cachedSpreadsheet;
 }
 
 function ensureTab_(ss, tabName, headers) {
@@ -305,6 +316,7 @@ function handleCreateOrder_(body) {
 
 function handleCheckOrder_(body) {
   var orderId = body.orderId;
+  var force = body.force === true;
   if (!validateOrderId(orderId)) {
     return { ok: false, error: 'Invalid order ID' };
   }
@@ -320,7 +332,7 @@ function handleCheckOrder_(body) {
   }
 
   try {
-    var ordersSheet = ensureTab_(ss, TAB_ORDERS, HEADERS_ORDERS);
+    var ordersSheet = ss.getSheetByName(TAB_ORDERS) || ensureTab_(ss, TAB_ORDERS, HEADERS_ORDERS);
     var orders = readAllOrders_(ordersSheet);
     var target = findOrderById_(orders, orderId);
 
@@ -332,22 +344,20 @@ function handleCheckOrder_(body) {
       return { ok: true, order: serializeOrder(target) };
     }
 
-    // Throttle Gmail scans across requests to at most once every 4 seconds.
+    // Throttle background polls to at most once every 1.5s; allow manual force check immediately.
     var cache = CacheService.getScriptCache();
     var nowMs = Date.now();
     var lastScanRaw = cache.get(CACHE_LAST_SCAN_KEY);
     var lastScanMs = lastScanRaw ? Number(lastScanRaw) : 0;
 
-    if (!lastScanMs || nowMs - lastScanMs >= SCAN_THROTTLE_MS) {
+    if (force || !lastScanMs || nowMs - lastScanMs >= SCAN_THROTTLE_MS) {
       cache.put(CACHE_LAST_SCAN_KEY, String(nowMs), 60);
       try {
-        scanBankEmails_(ss, ordersSheet, orders, nowMs);
+        scanBankEmails_(ss, ordersSheet, orders, nowMs, cache);
       } catch (scanErr) {
         appendLog_(ss, 'ERROR', 'scan_error', orderId, String(scanErr && scanErr.message || scanErr));
       }
-      // Re-fetch target after scan updates.
-      orders = readAllOrders_(ordersSheet);
-      target = findOrderById_(orders, orderId);
+      // target is updated in-place by scanBankEmails_ — zero redundant sheet re-read!
     }
 
     return { ok: true, order: serializeOrder(target) };
@@ -402,7 +412,7 @@ function handleCancelOrder_(body) {
 /**
  * Scan Gmail strictly for BANK_SENDERS emails since the earliest active order window.
  */
-function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
+function scanBankEmails_(ss, ordersSheet, orders, nowMs, cache) {
   if (!Array.isArray(BANK_SENDERS) || BANK_SENDERS.length === 0) {
     throw new Error('BANK_SENDERS must not be empty');
   }
@@ -437,17 +447,18 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
   var afterEpochSec = Math.floor(searchSinceMs / 1000);
   var query = buildGmailQuery(BANK_SENDERS, afterEpochSec);
 
-  var processedSheet = ensureTab_(ss, TAB_PROCESSED, HEADERS_PROCESSED);
+  var processedSheet = ss.getSheetByName(TAB_PROCESSED) || ensureTab_(ss, TAB_PROCESSED, HEADERS_PROCESSED);
   var processedSet = readProcessedSet_(processedSheet);
 
   var pageToken = null;
-  var maxPages = 5;
+  var maxPages = 3;
   var pageCount = 0;
 
   do {
     var params = {
       q: query,
-      maxResults: 50,
+      maxResults: 20,
+      fields: 'messages(id),nextPageToken',
     };
     if (pageToken) params.pageToken = pageToken;
 
@@ -458,10 +469,14 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
       var msgId = messages[m].id;
       if (!msgId) continue;
 
-      // Skip quickly if we already processed this exact message ID.
+      // Skip quickly if already confirmed/processed in Sheet or cached as non-matching.
       if (processedSet['MSG:' + msgId]) continue;
+      if (cache && cache.get('KT_SKIP_' + msgId) === '1') continue;
 
-      var fullMsg = Gmail.Users.Messages.get('me', msgId, { format: 'full' });
+      var fullMsg = Gmail.Users.Messages.get('me', msgId, {
+        format: 'full',
+        fields: 'id,internalDate,payload(mimeType,body/data,headers,parts(mimeType,body/data,parts))',
+      });
       if (!fullMsg || !fullMsg.payload) continue;
 
       var headers = fullMsg.payload.headers || [];
@@ -471,6 +486,7 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
       if (!isAllowedSender(fromHeader, BANK_SENDERS)) {
         appendLog_(ss, 'WARN', 'sender_rejected', msgId, 'From header mismatch');
         markProcessed_(processedSheet, processedSet, 'MSG:' + msgId, msgId, '', '', 0, nowMs);
+        if (cache) cache.put('KT_SKIP_' + msgId, '1', 3600);
         continue;
       }
 
@@ -496,13 +512,14 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
       var parsed = parseBankEmail(bodyParts.plain) || parseBankEmail(bodyParts.html);
       if (!parsed) {
         appendLog_(ss, 'INFO', 'format not recognised', msgId, '');
+        if (cache) cache.put('KT_SKIP_' + msgId, '1', 300);
         continue;
       }
 
       var refKey = getProcessedRefKey(parsed.bankRef, msgId);
       if (processedSet[refKey]) {
-        // Already used this bank reference number to confirm an order.
-        markProcessed_(processedSheet, processedSet, 'MSG:' + msgId, msgId, parsed.bankRef, '', parsed.amountPaise, nowMs);
+        // Already used this bank reference number to confirm an order — cache fast-skip.
+        if (cache) cache.put('KT_SKIP_' + msgId, '1', 3600);
         continue;
       }
 
@@ -516,18 +533,27 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
 
       if (matchResult.status === 'MATCHED') {
         var matchedOrder = matchResult.order;
-        ordersSheet.getRange(matchedOrder.rowIndex, 4).setValue(KT_CONSTANTS.STATUS_PAID);
-        ordersSheet.getRange(matchedOrder.rowIndex, 7).setValue(emailTimeMs);
-        ordersSheet.getRange(matchedOrder.rowIndex, 8).setValue(parsed.payerName);
-        ordersSheet.getRange(matchedOrder.rowIndex, 9).setValue(parsed.bankRef);
-        ordersSheet.getRange(matchedOrder.rowIndex, 10).setValue(msgId);
-        ordersSheet.getRange(matchedOrder.rowIndex, 11).setValue(nowMs);
+        // Single atomic row write — 6x faster AND prevents partial row updates!
+        ordersSheet.getRange(matchedOrder.rowIndex, 1, 1, HEADERS_ORDERS.length).setValues([[
+          matchedOrder.orderId,
+          matchedOrder.rupees,
+          matchedOrder.amountPaise,
+          KT_CONSTANTS.STATUS_PAID,
+          matchedOrder.createdAt,
+          matchedOrder.expiresAt,
+          emailTimeMs,
+          parsed.payerName,
+          parsed.bankRef,
+          msgId,
+          nowMs,
+        ]]);
 
         matchedOrder.status = KT_CONSTANTS.STATUS_PAID;
         matchedOrder.paidAt = emailTimeMs;
         matchedOrder.payerName = parsed.payerName;
         matchedOrder.bankRef = parsed.bankRef;
         matchedOrder.messageId = msgId;
+        matchedOrder.updatedAt = nowMs;
 
         markProcessed_(
           processedSheet,
@@ -539,9 +565,7 @@ function scanBankEmails_(ss, ordersSheet, orders, nowMs) {
           parsed.amountPaise,
           nowMs
         );
-        if (refKey !== 'MSG:' + msgId) {
-          processedSet['MSG:' + msgId] = true;
-        }
+        if (cache) cache.put('KT_SKIP_' + msgId, '1', 3600);
 
         appendLog_(ss, 'INFO', 'order_confirmed', matchedOrder.orderId, 'ref=' + parsed.bankRef);
       } else if (matchResult.status === 'AMBIGUOUS') {

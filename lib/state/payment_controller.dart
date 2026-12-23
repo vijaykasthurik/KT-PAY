@@ -150,9 +150,10 @@ final paymentControllerProvider =
     NotifierProvider<PaymentController, PaymentState>(PaymentController.new);
 
 class PaymentController extends Notifier<PaymentState> {
-  static const Duration activePollInterval = Duration(seconds: 5);
-  static const Duration latePollInterval = Duration(seconds: 30);
-  static const Duration maxBackoff = Duration(seconds: 20);
+  static const Duration activePollInterval = Duration(milliseconds: 2500);
+  static const Duration latePollFastInterval = Duration(seconds: 8);
+  static const Duration latePollSlowInterval = Duration(seconds: 20);
+  static const Duration maxBackoff = Duration(seconds: 15);
   static const Duration lateWindow = Duration(minutes: 30);
   static const Duration successAutoDismiss = Duration(seconds: 4);
   static const Duration dailyPruneInterval = Duration(hours: 24);
@@ -414,11 +415,11 @@ class PaymentController extends Notifier<PaymentState> {
 
   Duration _computeActivePollDelay() {
     if (_consecutivePollErrors <= 0) return activePollInterval;
-    final secs = math.min(
-      maxBackoff.inSeconds,
-      activePollInterval.inSeconds * (1 << math.min(_consecutivePollErrors, 3)),
+    final ms = math.min(
+      maxBackoff.inMilliseconds,
+      activePollInterval.inMilliseconds * (1 << math.min(_consecutivePollErrors, 3)),
     );
-    return Duration(seconds: secs);
+    return Duration(milliseconds: ms);
   }
 
   Future<void> _checkActiveOrder({bool manual = false}) async {
@@ -431,7 +432,10 @@ class PaymentController extends Notifier<PaymentState> {
     }
 
     try {
-      final updated = await _backend.checkOrder(orderId: order.orderId);
+      final updated = await _backend.checkOrder(
+        orderId: order.orderId,
+        force: manual,
+      );
       _consecutivePollErrors = 0;
       if (_disposed) return;
 
@@ -586,7 +590,13 @@ class PaymentController extends Notifier<PaymentState> {
   void _startLatePolling({required bool immediate}) {
     _latePollTimer?.cancel();
     if (_disposed || !_isInForeground) return;
-    final delay = immediate ? Duration.zero : latePollInterval;
+    final now = _nowMs();
+    final active = state.activeOrder;
+    final ageMs = active != null ? now - active.createdAt : 0;
+    final interval = ageMs < 15 * 60 * 1000
+        ? latePollFastInterval
+        : latePollSlowInterval;
+    final delay = immediate ? Duration.zero : interval;
     _latePollTimer = Timer(delay, () async {
       await _runLateChecks();
       if (!_disposed && _isInForeground) {

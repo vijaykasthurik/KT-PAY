@@ -28,7 +28,10 @@ abstract class PaymentBackendClient {
     required int rupees,
   });
 
-  Future<PaymentOrder> checkOrder({required String orderId});
+  Future<PaymentOrder> checkOrder({
+    required String orderId,
+    bool force = false,
+  });
 
   Future<PaymentOrder> cancelOrder({required String orderId});
 }
@@ -82,10 +85,14 @@ class AppsScriptBackendClient implements PaymentBackendClient {
   }
 
   @override
-  Future<PaymentOrder> checkOrder({required String orderId}) async {
+  Future<PaymentOrder> checkOrder({
+    required String orderId,
+    bool force = false,
+  }) async {
     final json = await _post({
       'action': 'checkOrder',
       'orderId': orderId,
+      if (force) 'force': true,
     });
     return _parseOrderResponse(json);
   }
