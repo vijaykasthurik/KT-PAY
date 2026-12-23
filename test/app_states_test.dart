@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kt_pay/data/backend_client.dart';
@@ -10,29 +9,23 @@ import 'package:kt_pay/screens/home_screen.dart';
 import 'package:kt_pay/state/payment_controller.dart';
 import 'package:kt_pay/strings.dart';
 import 'package:kt_pay/theme/kt_theme.dart';
-import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fake_backend.dart';
 
 void main() {
-  sqfliteFfiInit();
-
-  Future<(Database, PaymentDatabase, FakeBackendClient, FakeDeviceEffects)>
-      createHarness({required DateTime Function() clock}) async {
-    final rawDb = await databaseFactoryFfi.openDatabase(
-      inMemoryDatabasePath,
-      options: OpenDatabaseOptions(
-        version: 1,
-        onCreate: (db, _) => PaymentDatabase.createSchema(db),
-      ),
+  (PaymentDatabase, FakeBackendClient, FakeDeviceEffects) createHarness({
+    required DateTime Function() clock,
+  }) {
+    return (
+      InMemoryPaymentDatabase(),
+      FakeBackendClient(clock: clock),
+      FakeDeviceEffects(),
     );
-    final db = PaymentDatabase(database: rawDb);
-    final backend = FakeBackendClient(clock: clock);
-    final effects = FakeDeviceEffects();
-    return (rawDb, db, backend, effects);
   }
 
   Widget buildApp({
+    required WidgetTester tester,
     required PaymentDatabase db,
     required FakeBackendClient backend,
     required FakeDeviceEffects effects,
@@ -40,6 +33,13 @@ void main() {
     double textScale = 1.0,
     Size size = const Size(360, 780),
   }) {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
     return ProviderScope(
       overrides: [
         paymentDatabaseProvider.overrideWithValue(db),
@@ -63,10 +63,10 @@ void main() {
 
   testWidgets('Full happy path: Amount -> Creating -> QR -> Success (only on PAID)', (tester) async {
     var now = DateTime(2026, 12, 23, 12, 0, 0);
-    final (rawDb, db, backend, effects) = await createHarness(clock: () => now);
-    addTearDown(() => rawDb.close());
+    final (db, backend, effects) = createHarness(clock: () => now);
 
     await tester.pumpWidget(buildApp(
+      tester: tester,
       db: db,
       backend: backend,
       effects: effects,
@@ -104,7 +104,8 @@ void main() {
     );
     backend.orders[created.orderId] = created;
     backend.pendingCreate!.complete(created);
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text(AppStrings.waitingForPayment), findsOneWidget);
     expect(find.textContaining('₹200'), findsWidgets);
@@ -112,7 +113,7 @@ void main() {
 
     // Check while still WAITING must NOT show success
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text(AppStrings.paymentReceived), findsNothing);
     expect(find.text(AppStrings.waitingForPayment), findsOneWidget);
 
@@ -123,7 +124,7 @@ void main() {
       bankRef: '123456789012',
     );
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text(AppStrings.paymentReceived), findsOneWidget);
     expect(find.text('Mr Test Payer'), findsWidgets);
@@ -141,8 +142,7 @@ void main() {
 
   testWidgets('Offline and server error states show Retry and never show a QR', (tester) async {
     var now = DateTime(2026, 12, 23, 12, 0, 0);
-    final (rawDb, db, backend, effects) = await createHarness(clock: () => now);
-    addTearDown(() => rawDb.close());
+    final (db, backend, effects) = createHarness(clock: () => now);
 
     backend.failCreateWith = const BackendException(
       BackendErrorType.offline,
@@ -150,11 +150,13 @@ void main() {
     );
 
     await tester.pumpWidget(buildApp(
+      tester: tester,
       db: db,
       backend: backend,
       effects: effects,
       clock: () => now,
     ));
+
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('₹100'));
@@ -169,15 +171,15 @@ void main() {
     // Clear error and retry -> moves to QR / Waiting
     backend.failCreateWith = null;
     await tester.tap(find.widgetWithText(ElevatedButton, AppStrings.retryButton));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text(AppStrings.waitingForPayment), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('Not confirmed state uses amber copy and never says "Failed"', (tester) async {
     var now = DateTime(2026, 12, 23, 12, 0, 0);
-    final (rawDb, db, backend, effects) = await createHarness(clock: () => now);
-    addTearDown(() => rawDb.close());
+    final (db, backend, effects) = createHarness(clock: () => now);
 
     // Pre-seed an order whose 5-min countdown already elapsed (within 30-min window)
     final expiredOrder = PaymentOrder(
@@ -192,12 +194,14 @@ void main() {
     backend.orders[expiredOrder.orderId] = expiredOrder;
 
     await tester.pumpWidget(buildApp(
+      tester: tester,
       db: db,
       backend: backend,
       effects: effects,
       clock: () => now,
     ));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text(AppStrings.notConfirmedMessage), findsOneWidget);
     expect(find.textContaining('Failed'), findsNothing);
@@ -208,8 +212,7 @@ void main() {
 
   testWidgets('App restart while waiting restores QR and continues checking', (tester) async {
     var now = DateTime(2026, 12, 23, 12, 0, 0);
-    final (rawDb, db, backend, effects) = await createHarness(clock: () => now);
-    addTearDown(() => rawDb.close());
+    final (db, backend, effects) = createHarness(clock: () => now);
 
     final activeOrder = PaymentOrder(
       orderId: 'restore-order-1',
@@ -223,12 +226,14 @@ void main() {
     backend.orders[activeOrder.orderId] = activeOrder;
 
     await tester.pumpWidget(buildApp(
+      tester: tester,
       db: db,
       backend: backend,
       effects: effects,
       clock: () => now,
     ));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
 
     expect(find.text(AppStrings.waitingForPayment), findsOneWidget);
     expect(backend.checkCalls, greaterThanOrEqualTo(1));
@@ -237,15 +242,14 @@ void main() {
     // Confirm while restored
     backend.markPaid(activeOrder.orderId, payerName: 'Restart Payer');
     await tester.pump(const Duration(seconds: 5));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text(AppStrings.paymentReceived), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('Details sheet hides missing payer name and UPI reference', (tester) async {
     var now = DateTime(2026, 12, 23, 12, 0, 0);
-    final (rawDb, db, backend, effects) = await createHarness(clock: () => now);
-    addTearDown(() => rawDb.close());
+    final (db, backend, effects) = createHarness(clock: () => now);
 
     final orderNoMetadata = PaymentOrder(
       orderId: 'no-meta-order',
@@ -261,6 +265,7 @@ void main() {
     await db.upsertOrder(orderNoMetadata);
 
     await tester.pumpWidget(buildApp(
+      tester: tester,
       db: db,
       backend: backend,
       effects: effects,
@@ -270,6 +275,7 @@ void main() {
 
     // Row uses "Customer" fallback
     expect(find.text(AppStrings.customerFallback), findsOneWidget);
+    await tester.ensureVisible(find.text(AppStrings.customerFallback));
     await tester.tap(find.text(AppStrings.customerFallback));
     await tester.pumpAndSettle();
 

@@ -157,13 +157,19 @@ class PaymentController extends Notifier<PaymentState> {
   bool _disposed = false;
   int _consecutivePollErrors = 0;
 
-  PaymentBackendClient get _backend => ref.read(paymentBackendProvider);
-  PaymentDatabase get _db => ref.read(paymentDatabaseProvider);
-  DeviceEffects get _effects => ref.read(deviceEffectsProvider);
-  int _nowMs() => ref.read(clockProvider)().millisecondsSinceEpoch;
+  late PaymentBackendClient _backend;
+  late PaymentDatabase _db;
+  late DeviceEffects _effects;
+  late DateTime Function() _clock;
+  int _nowMs() => _clock().millisecondsSinceEpoch;
 
   @override
   PaymentState build() {
+    _backend = ref.read(paymentBackendProvider);
+    _db = ref.read(paymentDatabaseProvider);
+    _effects = ref.read(deviceEffectsProvider);
+    _clock = ref.read(clockProvider);
+    _disposed = false;
     ref.onDispose(_cleanup);
     _scheduleDailyPrune();
     Future<void>.microtask(_initialize);

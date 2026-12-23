@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:kt_pay/data/backend_client.dart';
 import 'package:kt_pay/data/device_effects.dart';
+import 'package:kt_pay/data/payment_database.dart';
 import 'package:kt_pay/models/payment_order.dart';
 
 /// Test-only fake backend. Never imported from lib/.
@@ -116,4 +117,58 @@ class FakeDeviceEffects implements DeviceEffects {
   Future<void> playPaymentSuccessFeedback() async {
     successFeedbackCalls++;
   }
+}
+
+/// In-memory database fake for widget tests (avoids FakeAsync vs FFI isolate deadlock).
+/// Real SQLite behavior and 30-day boundary deletion are tested in database_retention_test.dart.
+class InMemoryPaymentDatabase extends PaymentDatabase {
+  final Map<String, PaymentOrder> _rows = {};
+
+  @override
+  Future<void> upsertOrder(PaymentOrder order) async {
+    _rows[order.orderId] = order;
+  }
+
+  @override
+  Future<PaymentOrder?> getOrderById(String orderId) async => _rows[orderId];
+
+  @override
+  Future<List<PaymentOrder>> getRecentOrders({int limit = 200}) async {
+    final list = _rows.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list.take(limit).toList();
+  }
+
+  @override
+  Future<PaymentOrder?> getLatestWaitingOrder() async {
+    final waiting = _rows.values.where((o) => o.isWaiting).toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return waiting.isEmpty ? null : waiting.first;
+  }
+
+  @override
+  Future<List<PaymentOrder>> getOrdersForLateCheck({required int nowMs}) async {
+    final cutoff = nowMs - 30 * 60 * 1000;
+    final list = _rows.values
+        .where((o) => o.isWaiting && o.createdAt >= cutoff)
+        .toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  @override
+  Future<int> pruneOlderThan30Days({required int nowMs}) async {
+    final cutoff = nowMs - PaymentDatabase.retentionMs;
+    final toRemove = _rows.values
+        .where((o) => o.createdAt < cutoff)
+        .map((o) => o.orderId)
+        .toList();
+    for (final id in toRemove) {
+      _rows.remove(id);
+    }
+    return toRemove.length;
+  }
+
+  @override
+  Future<void> close() async {}
 }
